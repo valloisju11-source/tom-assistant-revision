@@ -1,7 +1,29 @@
 {
-  "genereLe": "2026-09-19T17:24:38.738Z",
+  "genereLe": "2026-12-14T21:20:23.363Z",
   "seuilNouveauteJours": 7,
   "matieres": [
+    {
+      "id": "physique-chimie",
+      "label": "Physique-Chimie",
+      "notions": [
+        {
+          "id": "moteur-4-temps",
+          "titre": "Moteur 4 temps",
+          "documents": [
+            {
+              "type": "page",
+              "label": "Fiche + bilan",
+              "path": "physique-chimie/moteur-4-temps.html",
+              "format": "html",
+              "titre": "Moteur 4 temps",
+              "derniereMaj": "2026-12-14T21:20:21Z"
+            }
+          ],
+          "derniereMaj": "2026-12-14T21:20:21Z"
+        }
+      ],
+      "derniereMaj": "2026-12-14T21:20:21Z"
+    },
     {
       "id": "svt",
       "label": "SVT",
@@ -16,13 +38,13 @@
               "path": "svt/division-cellulaire-mitose-meiose.html",
               "format": "html",
               "titre": "Mitose et méiose",
-              "derniereMaj": "2026-09-19T17:24:37Z"
+              "derniereMaj": "2026-09-19T17:24:38Z"
             }
           ],
-          "derniereMaj": "2026-09-19T17:24:37Z"
+          "derniereMaj": "2026-09-19T17:24:38Z"
         }
       ],
-      "derniereMaj": "2026-09-19T17:24:37Z"
+      "derniereMaj": "2026-09-19T17:24:38Z"
     }
   ]
 }
