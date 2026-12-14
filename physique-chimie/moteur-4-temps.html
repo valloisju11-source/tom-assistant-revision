@@ -1,0 +1,536 @@
+<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Moteur 4 temps</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+  /* Layout : une colonne mobile-first — scène 3D, frise des 4 temps, cadrans, diagramme p-V, puis fiche + bilan. */
+  :root{
+    --bg:#EFF2F4; --surface:#FFFFFF; --surface-2:#E4E9ED; --stage:#DCE3E8;
+    --ink:#18212A; --ink-soft:#4B5864; --ink-faint:#7F8B96; --line:#D3DBE1;
+    --accent:#1E5A8C; --accent-soft:#E0EAF3;
+    --accent-2:#B4501C; --accent-2-soft:#F6E5DA;
+    --t1:#2F7FC1; --t2:#7A55B0; --t3:#D0542A; --t4:#6E7378;
+    --warn:#93591C; --warn-soft:#F5E9D6; --focus:#2F6FED;
+    --shadow:0 1px 2px rgba(24,33,42,.06),0 6px 20px rgba(24,33,42,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0F1418; --surface:#161D23; --surface-2:#1E272F; --stage:#121A20;
+      --ink:#E6ECF1; --ink-soft:#A9B6C1; --ink-faint:#6F7C88; --line:#28323B;
+      --accent:#7DB4E6; --accent-soft:#18293A;
+      --accent-2:#F0A06E; --accent-2-soft:#3A2618;
+      --t1:#5EA8E8; --t2:#A98AD9; --t3:#F07A4E; --t4:#9AA1A8;
+      --warn:#E6B172; --warn-soft:#3A2E17; --focus:#7FA8FF;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.35);
+      color-scheme:dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0F1418; --surface:#161D23; --surface-2:#1E272F; --stage:#121A20;
+    --ink:#E6ECF1; --ink-soft:#A9B6C1; --ink-faint:#6F7C88; --line:#28323B;
+    --accent:#7DB4E6; --accent-soft:#18293A;
+    --accent-2:#F0A06E; --accent-2-soft:#3A2618;
+    --t1:#5EA8E8; --t2:#A98AD9; --t3:#F07A4E; --t4:#9AA1A8;
+    --warn:#E6B172; --warn-soft:#3A2E17; --focus:#7FA8FF;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 6px 24px rgba(0,0,0,.35);
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:'IBM Plex Sans',system-ui,sans-serif; line-height:1.5;
+    padding-left:max(16px,env(safe-area-inset-left,0px));
+    padding-right:max(16px,env(safe-area-inset-right,0px));
+    padding-block:22px 48px;
+  }
+  .wrap{max-width:620px; margin-inline:auto; display:flex; flex-direction:column; gap:26px;}
+  h1,h2,h3{font-family:'Source Serif 4',Georgia,serif; text-wrap:balance; margin:0;}
+  p{margin:0;}
+  :focus-visible{outline:2px solid var(--focus); outline-offset:2px; border-radius:4px;}
+  .mono{font-family:'IBM Plex Mono',ui-monospace,monospace;}
+  .eyebrow{font-family:'IBM Plex Mono',monospace; font-size:.7rem; letter-spacing:.09em; text-transform:uppercase; color:var(--accent); display:flex; align-items:center; gap:8px;}
+  .eyebrow::before{content:""; width:7px; height:7px; border-radius:50%; background:var(--accent); flex:none;}
+  header{display:flex; flex-direction:column; gap:8px;}
+  h1{font-size:1.75rem; font-weight:700;}
+  .dek{color:var(--ink-soft); font-size:.95rem;}
+
+  /* Scène */
+  .stage{background:var(--surface); border:1px solid var(--line); border-radius:14px; box-shadow:var(--shadow); overflow:hidden;}
+  .canvas-box{position:relative; height:min(62vh,440px); min-height:300px; background:var(--stage);}
+  #c{display:block; width:100%; height:100%; cursor:grab;}
+  .badge{position:absolute; left:12px; top:12px; display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:5px 12px 5px 6px; font-weight:600; font-size:.9rem; pointer-events:none;}
+  .badge .num{width:24px; height:24px; border-radius:50%; display:grid; place-items:center; color:#fff; font-family:'IBM Plex Mono',monospace; font-size:.8rem;}
+  .hint{position:absolute; right:12px; bottom:10px; font-size:.72rem; color:var(--ink-faint); pointer-events:none;}
+  .controls{display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px 14px; border-top:1px solid var(--line);}
+  button{font:inherit; font-weight:600; font-size:.88rem; border-radius:9px; border:1px solid var(--line); background:var(--surface-2); color:var(--ink); padding:8px 13px; cursor:pointer;}
+  button:hover{border-color:var(--ink-faint);}
+  #play{background:var(--accent); color:var(--surface); border-color:var(--accent); min-width:92px;}
+  .speed{display:flex; align-items:center; gap:8px; flex:1 1 180px; min-width:0; font-size:.8rem; color:var(--ink-soft);}
+  .speed input{flex:1; min-width:0; accent-color:var(--accent);}
+  .speed output{font-family:'IBM Plex Mono',monospace; white-space:nowrap;}
+
+  /* Frise 720° */
+  .timeline{padding:4px 14px 14px;}
+  .track{position:relative; display:flex; height:34px; border-radius:8px; overflow:hidden; cursor:pointer; touch-action:none; user-select:none;}
+  .seg{flex:1; display:flex; align-items:center; justify-content:center; color:#fff; font-size:.72rem; font-weight:600; letter-spacing:.02em; opacity:.55; transition:opacity .2s;}
+  .seg.on{opacity:1;}
+  .seg span{white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-inline:4px;}
+  .marker{position:absolute; top:-2px; bottom:-2px; width:3px; background:var(--ink); border-radius:2px; transform:translateX(-50%); pointer-events:none; box-shadow:0 0 0 2px var(--surface);}
+  .ticks{display:flex; justify-content:space-between; font-family:'IBM Plex Mono',monospace; font-size:.66rem; color:var(--ink-faint); margin-top:4px;}
+
+  /* Explication du temps en cours */
+  .phase{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:8px; border-left:5px solid var(--t1);}
+  .phase h2{font-size:1.15rem;}
+  .phase p{color:var(--ink-soft); font-size:.95rem;}
+  .jump{display:grid; grid-template-columns:repeat(4,1fr); gap:6px;}
+  .jump button{padding:7px 4px; font-size:.78rem; display:flex; flex-direction:column; align-items:center; gap:2px; line-height:1.2;}
+  .jump button b{font-family:'IBM Plex Mono',monospace; font-size:.95rem;}
+
+  /* Cadrans */
+  .gauges{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;}
+  .g{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 11px; display:flex; flex-direction:column; gap:2px; min-width:0;}
+  .g .k{font-size:.66rem; letter-spacing:.07em; text-transform:uppercase; color:var(--ink-faint); font-family:'IBM Plex Mono',monospace;}
+  .g .v{font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums; font-size:1.15rem; font-weight:600;}
+  .g .v small{font-size:.7rem; color:var(--ink-soft); font-weight:500;}
+  .valve{display:inline-block; font-size:.72rem; font-weight:600; padding:1px 7px; border-radius:999px; margin-top:2px; width:fit-content;}
+  .valve.open{background:var(--accent-2-soft); color:var(--accent-2);}
+  .valve.closed{background:var(--surface-2); color:var(--ink-faint);}
+  @media (max-width:420px){ .gauges{grid-template-columns:repeat(2,minmax(0,1fr));} }
+
+  /* p-V */
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:10px;}
+  .card h2{font-size:1.1rem;}
+  .card p{color:var(--ink-soft); font-size:.92rem;}
+  #pv{width:100%; height:240px; display:block;}
+  .facts{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;}
+  .facts div{background:var(--surface-2); border-radius:8px; padding:8px 10px; min-width:0;}
+  .facts .k{font-size:.66rem; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.06em; font-family:'IBM Plex Mono',monospace;}
+  .facts .v{font-family:'IBM Plex Mono',monospace; font-weight:600;}
+
+  /* Fiche */
+  section{display:flex; flex-direction:column; gap:12px;}
+  section > h2{font-size:1.2rem;}
+  .steps{list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:10px;}
+  .steps li{display:grid; grid-template-columns:30px 1fr; gap:10px; align-items:start;}
+  .steps .n{width:28px; height:28px; border-radius:50%; display:grid; place-items:center; color:#fff; font-family:'IBM Plex Mono',monospace; font-weight:600; font-size:.85rem;}
+  .steps p{font-size:.95rem;} .steps b{font-weight:600;}
+  .box{border-radius:12px; padding:14px 16px; font-size:.95rem; display:flex; flex-direction:column; gap:8px;}
+  .box.analogy{background:var(--accent-soft);}
+  .box.traps{background:var(--warn-soft);}
+  .box h3{font-size:1rem;}
+  .box ul{margin:0; padding-left:18px; display:flex; flex-direction:column; gap:6px;}
+  .formula{font-family:'IBM Plex Mono',monospace; background:var(--surface-2); border-radius:8px; padding:8px 12px; font-size:.9rem; overflow-x:auto;}
+  ol.q{margin:0; padding-left:22px; display:flex; flex-direction:column; gap:10px; font-size:.95rem;}
+  details{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 16px;}
+  summary{cursor:pointer; font-weight:600;}
+  details ol{margin:10px 0 0; padding-left:22px; display:flex; flex-direction:column; gap:8px; font-size:.92rem; color:var(--ink-soft);}
+  .src{font-size:.78rem; color:var(--ink-faint);}
+  @media (prefers-reduced-motion: reduce){ .seg{transition:none;} }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Physique-chimie · Énergie, conversions et transferts</div>
+    <h1>Le moteur à 4 temps</h1>
+    <p class="dek">Un cylindre d'essence en coupe transparente. Fais-le tourner, arrête-le sur chaque temps et regarde ce que deviennent la pression et la température du gaz.</p>
+  </header>
+
+  <div class="stage">
+    <div class="canvas-box">
+      <canvas id="c" aria-label="Moteur à 4 temps en 3D : cylindre, piston, bielle, vilebrequin et soupapes"></canvas>
+      <div class="badge"><span class="num" id="bNum">1</span><span id="bName">Admission</span></div>
+      <div class="hint">Glisse pour tourner la vue</div>
+    </div>
+    <div class="controls">
+      <button id="play" type="button">Pause</button>
+      <button id="step" type="button" title="Avancer de 15°">+15°</button>
+      <label class="speed" for="speed">Vitesse
+        <input id="speed" type="range" min="0" max="100" value="35">
+        <output id="speedOut">1 cycle / 6 s</output>
+      </label>
+    </div>
+    <div class="timeline">
+      <div class="track" id="track" role="slider" tabindex="0" aria-label="Angle du vilebrequin" aria-valuemin="0" aria-valuemax="720">
+        <div class="seg" style="background:var(--t1)"><span>1 · Admission</span></div>
+        <div class="seg" style="background:var(--t2)"><span>2 · Compression</span></div>
+        <div class="seg" style="background:var(--t3)"><span>3 · Combustion</span></div>
+        <div class="seg" style="background:var(--t4)"><span>4 · Échappement</span></div>
+        <div class="marker" id="marker"></div>
+      </div>
+      <div class="ticks"><span>0°</span><span>180°</span><span>360°</span><span>540°</span><span>720°</span></div>
+    </div>
+  </div>
+
+  <div class="phase" id="phase">
+    <h2 id="pTitle">Temps 1 · Admission</h2>
+    <p id="pText"></p>
+    <div class="jump" id="jump">
+      <button type="button" data-a="0"><b>1</b>Admission</button>
+      <button type="button" data-a="180"><b>2</b>Compression</button>
+      <button type="button" data-a="360"><b>3</b>Combustion</button>
+      <button type="button" data-a="540"><b>4</b>Échappement</button>
+    </div>
+  </div>
+
+  <div class="gauges">
+    <div class="g"><span class="k">Vilebrequin</span><span class="v" id="gA">0<small>°</small></span><span class="valve closed" id="gTour">1er tour</span></div>
+    <div class="g"><span class="k">Piston</span><span class="v" id="gS">0<small> mm</small></span><span class="valve closed" id="gPos">sous le PMH</span></div>
+    <div class="g"><span class="k">Volume gaz</span><span class="v" id="gV">0<small> cm³</small></span></div>
+    <div class="g"><span class="k">Pression</span><span class="v" id="gP">0<small> bar</small></span></div>
+    <div class="g"><span class="k">Température</span><span class="v" id="gT">0<small> °C</small></span></div>
+    <div class="g"><span class="k">Soupapes</span><span class="valve closed" id="gIn">Admission fermée</span><span class="valve closed" id="gEx">Échappement fermée</span></div>
+  </div>
+
+  <div class="card">
+    <h2>Le diagramme p-V</h2>
+    <p>Chaque point est l'état du gaz : son volume en abscisse, sa pression en ordonnée. Le point parcourt une boucle à chaque cycle. L'aire de cette boucle est le travail fourni au piston.</p>
+    <canvas id="pv" aria-label="Diagramme pression-volume du cycle"></canvas>
+    <div class="facts">
+      <div><div class="k">Travail / cycle</div><div class="v" id="fW">—</div></div>
+      <div><div class="k">Rendement idéal</div><div class="v" id="fEta">—</div></div>
+      <div><div class="k">Puissance à 3000 tr/min</div><div class="v" id="fP">—</div></div>
+    </div>
+    <p class="src">Modèle idéal (cycle de Beau de Rochas) : cylindrée 402 cm³, taux de compression 10, γ = 1,4, combustion instantanée au PMH, gaz à 2 500 K. Les valeurs sont des ordres de grandeur, pas les mesures d'un moteur réel.</p>
+  </div>
+
+  <section>
+    <h2>Les 4 temps en bref</h2>
+    <ul class="steps">
+      <li><span class="n" style="background:var(--t1)">1</span><p><b>Admission.</b> Le piston descend, la soupape d'admission est ouverte : le mélange air-essence entre dans le cylindre.</p></li>
+      <li><span class="n" style="background:var(--t2)">2</span><p><b>Compression.</b> Soupapes fermées, le piston remonte : le volume est divisé par 10, la pression et la température montent.</p></li>
+      <li><span class="n" style="background:var(--t3)">3</span><p><b>Combustion-détente.</b> L'étincelle de la bougie enflamme le mélange au point mort haut. Les gaz très chauds poussent le piston vers le bas : c'est le <b>seul temps moteur</b>.</p></li>
+      <li><span class="n" style="background:var(--t4)">4</span><p><b>Échappement.</b> La soupape d'échappement s'ouvre, le piston remonte et chasse les gaz brûlés.</p></li>
+    </ul>
+    <div class="formula">énergie chimique (essence) → énergie thermique (gaz chauds) → énergie mécanique (piston, vilebrequin)</div>
+  </section>
+
+  <div class="box analogy">
+    <h3>Pour se le représenter</h3>
+    <p>Le cylindre respire comme toi : il <b>inspire</b> (admission), <b>retient son souffle en serrant</b> (compression), <b>pousse un grand coup</b> (combustion-détente), puis <b>expire</b> (échappement). Le volant d'inertie, c'est l'élan d'un vélo : il continue de tourner pendant les trois temps où personne ne pédale.</p>
+  </div>
+
+  <div class="box traps">
+    <h3>Pièges classiques</h3>
+    <ul>
+      <li>Un cycle complet = <b>2 tours</b> de vilebrequin (720°), pas un seul.</li>
+      <li>Un seul des quatre temps fournit du travail. Les trois autres en consomment, grâce à l'élan du volant d'inertie.</li>
+      <li>Pendant la compression <b>et</b> la détente, les deux soupapes sont fermées.</li>
+      <li>On dit souvent « explosion », mais c'est une combustion rapide. Une vraie explosion (détonation, le « cliquetis ») abîme le moteur.</li>
+      <li>Le moteur Diesel n'a pas de bougie : l'air est tellement comprimé que le gazole s'enflamme tout seul.</li>
+    </ul>
+  </div>
+
+  <section>
+    <h2>Bilan : à toi de chercher</h2>
+    <ol class="q">
+      <li>Combien de tours fait le vilebrequin pendant un cycle ? Vérifie avec le cadran « Vilebrequin ».</li>
+      <li>Pendant la compression, personne ne chauffe le gaz. Pourquoi sa température monte-t-elle quand même ?</li>
+      <li>Sur le diagramme p-V, repère le moment où la pression bondit. Pourquoi est-ce un trait vertical ?</li>
+      <li>Si le moteur ne pousse que pendant un temps sur quatre, comment le piston remonte-t-il pendant les autres ?</li>
+      <li>Le rendement idéal est d'environ 60 %, mais un vrai moteur essence tourne autour de 30 à 35 %. Où passe l'énergie manquante ?</li>
+    </ol>
+    <details>
+      <summary>Voir le corrigé</summary>
+      <ol>
+        <li>2 tours (720°) : chaque temps correspond à un demi-tour (180°).</li>
+        <li>Le piston fournit un travail au gaz. Comme les soupapes sont fermées et que la compression est rapide, presque pas de chaleur ne s'échappe : ce travail augmente l'énergie interne du gaz, donc sa température (premier principe : ΔU = W + Q, avec Q ≈ 0).</li>
+        <li>La combustion est si rapide que le piston n'a pas le temps de bouger : le volume reste constant pendant que la pression grimpe.</li>
+        <li>Grâce à l'énergie cinétique du volant d'inertie (et, dans un moteur à plusieurs cylindres, grâce aux autres cylindres qui sont en combustion à ce moment-là).</li>
+        <li>Surtout en chaleur : gaz d'échappement encore très chauds, chaleur évacuée par le circuit de refroidissement, et frottements mécaniques.</li>
+      </ol>
+    </details>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+(function(){
+  // ---------- Modèle physique (unités : cm, cm³, bar, K) ----------
+  const r = 4, Lb = 14, R = 4;              // rayon de manivelle, bielle, rayon d'alésage
+  const A = Math.PI * R * R;                // section du piston (cm²)
+  const Vd = A * 2 * r;                     // cylindrée ≈ 402 cm³
+  const eps = 10, g = 1.4;
+  const Vc = Vd / (eps - 1);                // volume mort
+  const V1 = Vc + Vd;
+  const T1 = 300, p1 = 1.0, T3 = 2500;
+  const T2 = T1 * Math.pow(eps, g - 1);
+  const p2 = p1 * Math.pow(eps, g);
+  const p3 = p2 * T3 / T2;
+  const Tex = 900;
+  const hc = Vc / A, pistonHalf = 3;
+  const headY = r + Lb + pistonHalf + hc;   // dessous de la culasse
+
+  const rad = d => d * Math.PI / 180;
+  function stroke(a){ const t = rad(a); return r + Lb - (r*Math.cos(t) + Math.sqrt(Lb*Lb - r*r*Math.sin(t)**2)); }
+  function state(a){
+    a = ((a % 720) + 720) % 720;
+    const s = stroke(a), V = Vc + A * s;
+    let p, T, ph;
+    if (a < 180){ ph = 0; p = p1; T = T1; }
+    else if (a < 360){ ph = 1; p = p1 * Math.pow(V1 / V, g); T = T1 * Math.pow(V1 / V, g - 1); }
+    else if (a < 540){ ph = 2; p = p3 * Math.pow(Vc / V, g); T = T3 * Math.pow(Vc / V, g - 1); }
+    else { ph = 3; p = 1.05; T = Tex; }
+    return {a, s, V, p, T, ph};
+  }
+  function lift(a, start, max){ // levée de soupape (cm), fenêtre de 180°
+    const x = (((a - start) % 720) + 720) % 720;
+    return x < 180 ? max * Math.sin(Math.PI * x / 180) ** 2 : 0;
+  }
+  // Travail par cycle (intégrale de p dV), 1 bar·cm³ = 0,1 J
+  let W = 0; { let prev = state(0); for (let i = 1; i <= 7200; i++){ const s = state(i/10); W += 0.5*(s.p + prev.p)*(s.V - prev.V); prev = s; } }
+  W *= 0.1;
+  const eta = 1 - Math.pow(eps, 1 - g);
+  document.getElementById('fW').textContent = Math.round(W) + ' J';
+  document.getElementById('fEta').textContent = Math.round(eta*100) + ' %';
+  document.getElementById('fP').textContent = (W * 1500 / 60 / 1000).toFixed(1).replace('.', ',') + ' kW';
+
+  const PH = [
+    {n:'Admission', c:'--t1', t:"Le piston descend du point mort haut (PMH) vers le point mort bas (PMB). La soupape d'admission est ouverte : le mélange air + essence est aspiré, comme dans une seringue qu'on tire."},
+    {n:'Compression', c:'--t2', t:"Les deux soupapes sont fermées. Le piston remonte et écrase le mélange dans un volume 10 fois plus petit. La pression et la température grimpent sans qu'on chauffe : c'est le travail du piston qui réchauffe le gaz."},
+    {n:'Combustion-détente', c:'--t3', t:"Au PMH, la bougie fait une étincelle. Le mélange brûle en quelques millisecondes : la pression bondit à environ 80 bar. Les gaz poussent le piston vers le bas : c'est le seul temps qui fournit du travail."},
+    {n:'Échappement', c:'--t4', t:"La soupape d'échappement s'ouvre. Le piston remonte et chasse les gaz brûlés, encore très chauds, vers le pot d'échappement."}
+  ];
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+  // ---------- UI ----------
+  const $ = id => document.getElementById(id);
+  const segs = [...document.querySelectorAll('.seg')];
+  let angle = 100, playing = !matchMedia('(prefers-reduced-motion: reduce)').matches, cyclesPerSec = 1/6;
+  const fmt = (x, d=0) => x.toFixed(d).replace('.', ',');
+  let lastPh = -1;
+  function updateUI(st){
+    $('marker').style.left = (st.a / 720 * 100) + '%';
+    $('track').setAttribute('aria-valuenow', Math.round(st.a));
+    if (st.ph !== lastPh){
+      lastPh = st.ph;
+      const P = PH[st.ph];
+      segs.forEach((s,i) => s.classList.toggle('on', i === st.ph));
+      $('bNum').textContent = st.ph + 1; $('bNum').style.background = 'var(' + P.c + ')';
+      $('bName').textContent = P.n;
+      $('pTitle').textContent = 'Temps ' + (st.ph+1) + ' · ' + P.n;
+      $('pText').textContent = P.t;
+      $('phase').style.borderLeftColor = 'var(' + P.c + ')';
+    }
+    $('gA').innerHTML = Math.round(st.a) + '<small>°</small>';
+    $('gTour').textContent = st.a < 360 ? '1er tour' : '2e tour';
+    $('gS').innerHTML = fmt(st.s*10) + '<small> mm</small>';
+    $('gPos').textContent = st.s < 0.15 ? 'au PMH' : st.s > 2*r - 0.15 ? 'au PMB' : (((st.a % 360) < 180) ? 'descend' : 'monte');
+    $('gV').innerHTML = Math.round(st.V) + '<small> cm³</small>';
+    $('gP').innerHTML = fmt(st.p, st.p < 10 ? 1 : 0) + '<small> bar</small>';
+    $('gT').innerHTML = Math.round(st.T - 273) + '<small> °C</small>';
+    const li = lift(st.a, 0, 1) > 0.02, le = lift(st.a, 540, 1) > 0.02;
+    $('gIn').className = 'valve ' + (li ? 'open' : 'closed'); $('gIn').textContent = 'Admission ' + (li ? 'ouverte' : 'fermée');
+    $('gEx').className = 'valve ' + (le ? 'open' : 'closed'); $('gEx').textContent = 'Échappement ' + (le ? 'ouverte' : 'fermée');
+  }
+  function setPlaying(v){ playing = v; $('play').textContent = v ? 'Pause' : 'Lancer'; }
+  $('play').onclick = () => setPlaying(!playing);
+  $('step').onclick = () => { setPlaying(false); angle = (angle + 15) % 720; };
+  document.querySelectorAll('#jump button').forEach(b => b.onclick = () => { setPlaying(false); angle = +b.dataset.a + 2; });
+  function speedFromSlider(){
+    const v = +$('speed').value / 100;                 // 0..1 → 1 cycle / 30 s … 1 cycle / 1,5 s
+    const secs = 30 * Math.pow(1.5/30, v);
+    cyclesPerSec = 1 / secs;
+    $('speedOut').textContent = '1 cycle / ' + fmt(secs, secs < 10 ? 1 : 0) + ' s';
+  }
+  $('speed').oninput = speedFromSlider; speedFromSlider();
+  // Frise : clic / glisser pour choisir l'angle
+  const track = $('track'); let drag = false;
+  function scrub(e){ const b = track.getBoundingClientRect(); angle = Math.min(719.9, Math.max(0, (e.clientX - b.left) / b.width * 720)); }
+  track.addEventListener('pointerdown', e => { drag = true; setPlaying(false); track.setPointerCapture(e.pointerId); scrub(e); });
+  track.addEventListener('pointermove', e => { if (drag) scrub(e); });
+  track.addEventListener('pointerup', () => drag = false);
+  track.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight'){ setPlaying(false); angle = (angle + 5) % 720; e.preventDefault(); }
+    if (e.key === 'ArrowLeft'){ setPlaying(false); angle = (angle + 715) % 720; e.preventDefault(); }
+  });
+
+  // ---------- Diagramme p-V ----------
+  const pv = $('pv'), pctx = pv.getContext('2d');
+  const curve = []; for (let i = 0; i <= 720; i += 1) curve.push(state(i));
+  const pMax = 90, vMax = 480;
+  function drawPV(st){
+    const dpr = window.devicePixelRatio || 1, w = pv.clientWidth, h = pv.clientHeight;
+    if (pv.width !== Math.round(w*dpr)){ pv.width = Math.round(w*dpr); pv.height = Math.round(h*dpr); }
+    pctx.setTransform(dpr,0,0,dpr,0,0); pctx.clearRect(0,0,w,h);
+    const L = 44, B = 30, T = 10, Rr = 10, X = v => L + v / vMax * (w - L - Rr), Y = p => h - B - p / pMax * (h - B - T);
+    pctx.font = '11px "IBM Plex Mono", monospace'; pctx.lineWidth = 1;
+    pctx.strokeStyle = css('--line'); pctx.fillStyle = css('--ink-faint');
+    for (let p = 0; p <= 80; p += 20){ pctx.beginPath(); pctx.moveTo(L, Y(p)); pctx.lineTo(w - Rr, Y(p)); pctx.stroke(); pctx.textAlign='right'; pctx.fillText(p, L - 6, Y(p) + 4); }
+    for (let v = 0; v <= 400; v += 100){ pctx.textAlign='center'; pctx.fillText(v, X(v), h - B + 15); }
+    pctx.textAlign='left'; pctx.fillText('p (bar)', L + 4, T + 10);
+    pctx.textAlign='right'; pctx.fillText('V (cm³)', w - Rr, h - 4);
+    const cols = ['--t1','--t2','--t3','--t4'].map(css);
+    pctx.lineWidth = 2.2;
+    for (let ph = 0; ph < 4; ph++){
+      pctx.strokeStyle = cols[ph]; pctx.beginPath();
+      const i0 = ph*180, i1 = ph*180 + 180;
+      if (ph > 0){ const pr = curve[i0 - 1]; pctx.moveTo(X(pr.V), Y(pr.p)); } else pctx.moveTo(X(curve[0].V), Y(curve[0].p));
+      for (let i = i0; i <= Math.min(i1, 720); i++){ const c = curve[i % 720 === 0 && i === 720 ? 0 : i]; pctx.lineTo(X(c.V), Y(c.p)); }
+      pctx.stroke();
+    }
+    pctx.fillStyle = css('--ink'); pctx.beginPath(); pctx.arc(X(st.V), Y(st.p), 5.5, 0, 7); pctx.fill();
+    pctx.fillStyle = cols[st.ph]; pctx.beginPath(); pctx.arc(X(st.V), Y(st.p), 3.5, 0, 7); pctx.fill();
+  }
+
+  // ---------- Scène 3D ----------
+  const canvas = $('c');
+  if (!window.THREE){ document.querySelector('.hint').textContent = 'La 3D n’a pas pu se charger'; }
+  let renderer, scene, camera, controls, parts = {};
+  function build(){
+    renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(36, 1, 0.5, 300);
+    camera.position.set(27, 26, 44);
+    controls = new THREE.OrbitControls(camera, canvas);
+    controls.target.set(0, 13, 0); controls.enablePan = false; controls.enableDamping = true;
+    controls.minDistance = 22; controls.maxDistance = 80; controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 0.75));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(20, 40, 25); scene.add(dl);
+    const dl2 = new THREE.DirectionalLight(0xbfd6ff, 0.35); dl2.position.set(-25, 10, -20); scene.add(dl2);
+
+    const steel = new THREE.MeshStandardMaterial({color:0xb9c2ca, metalness:.65, roughness:.35});
+    const darkSteel = new THREE.MeshStandardMaterial({color:0x5d6873, metalness:.6, roughness:.45});
+    const glass = new THREE.MeshStandardMaterial({color:0xcfe3f2, transparent:true, opacity:.16, roughness:.1, metalness:0, side:THREE.DoubleSide, depthWrite:false});
+    const headMat = new THREE.MeshStandardMaterial({color:0x9aa7b3, transparent:true, opacity:.28, roughness:.4, metalness:.3, depthWrite:false});
+    const cyl = (rt, rb, h, m, seg=40, open=false) => new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg, 1, open), m);
+
+    // Cylindre transparent
+    const liner = cyl(R + .08, R + .08, headY - 7.4, glass, 48, true); liner.position.y = (headY + 7.4) / 2; scene.add(liner);
+    [7.4, headY].forEach(y => { const ring = new THREE.Mesh(new THREE.TorusGeometry(R + .1, .1, 8, 48), darkSteel); ring.rotation.x = Math.PI/2; ring.position.y = y; scene.add(ring); });
+    // Culasse
+    const head = new THREE.Mesh(new THREE.BoxGeometry(12, 3.4, 9.5), headMat); head.position.y = headY + 1.7; scene.add(head);
+    // Bougie
+    const plug = cyl(.45, .45, 4.2, new THREE.MeshStandardMaterial({color:0xf2f0ea, roughness:.5})); plug.position.y = headY + 2.4; scene.add(plug);
+    const plugHex = cyl(.75, .75, .9, darkSteel, 6); plugHex.position.y = headY + 3.6; scene.add(plugHex);
+    // Conduits
+    function pipe(x0, y0, x1, y1, color){
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy);
+      const m = cyl(1.05, 1.05, len, new THREE.MeshStandardMaterial({color, transparent:true, opacity:.45, roughness:.5, depthWrite:false}), 24, true);
+      m.position.set((x0+x1)/2, (y0+y1)/2, 0); m.rotation.z = -Math.atan2(dx, dy); scene.add(m);
+    }
+    pipe(-2.1, headY + .6, -9, headY + 5, 0x3d86c6);
+    pipe(2.1, headY + .6, 9, headY + 5, 0xb85a2e);
+    // Soupapes + cames
+    function valve(x, color){
+      const g = new THREE.Group();
+      const disc = cyl(1.15, 1.15, .28, new THREE.MeshStandardMaterial({color, metalness:.5, roughness:.35})); disc.position.y = -.14;
+      const stem = cyl(.17, .17, 6, steel); stem.position.y = 3;
+      const tap = cyl(.55, .55, .5, darkSteel); tap.position.y = 6;
+      g.add(disc, stem, tap); g.position.set(x, headY, 0); scene.add(g); return g;
+    }
+    parts.vIn = valve(-2.1, 0x3d86c6); parts.vEx = valve(2.1, 0xc0602f);
+    function cam(x){
+      const g = new THREE.Group();
+      const base = cyl(.95, .95, 1.1, darkSteel); base.rotation.x = Math.PI/2;
+      const nose = cyl(.55, .55, 1.1, darkSteel); nose.rotation.x = Math.PI/2; nose.position.x = .75;
+      const web = new THREE.Mesh(new THREE.BoxGeometry(.9, 1.4, 1.1), darkSteel); web.position.x = .4;
+      g.add(base, nose, web); g.position.set(x, headY + 6.25 + .95 + .02, 0); scene.add(g); return g;
+    }
+    parts.cIn = cam(-2.1); parts.cEx = cam(2.1);
+    const camShaft = cyl(.3, .3, 9, steel); camShaft.rotation.z = Math.PI/2; camShaft.position.y = parts.cIn.position.y; scene.add(camShaft);
+    // Gaz
+    parts.gasMat = new THREE.MeshStandardMaterial({color:0x5aa0e0, transparent:true, opacity:.5, emissive:0x000000, roughness:.9, depthWrite:false});
+    parts.gas = cyl(R - .02, R - .02, 1, parts.gasMat, 48); scene.add(parts.gas);
+    // Flamme + étincelle
+    parts.flame = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({color:0xffb347, transparent:true, opacity:.8, depthWrite:false}));
+    parts.flame.position.y = headY - .45; scene.add(parts.flame);
+    parts.spark = new THREE.Mesh(new THREE.SphereGeometry(.28, 12, 8), new THREE.MeshBasicMaterial({color:0xcfe8ff})); parts.spark.position.y = headY - .15; scene.add(parts.spark);
+    parts.light = new THREE.PointLight(0xff9a3c, 0, 30); parts.light.position.y = headY - 1; scene.add(parts.light);
+    // Piston
+    const piston = new THREE.Group();
+    const pbody = cyl(R - .05, R - .05, pistonHalf*2, steel, 48);
+    piston.add(pbody);
+    [2.2, 1.6, 1.0].forEach(y => { const ring = new THREE.Mesh(new THREE.TorusGeometry(R - .03, .07, 6, 48), darkSteel); ring.rotation.x = Math.PI/2; ring.position.y = y; piston.add(ring); });
+    const pin = cyl(.55, .55, 5.5, darkSteel); pin.rotation.x = Math.PI/2; piston.add(pin);
+    scene.add(piston); parts.piston = piston;
+    // Bielle
+    const rodMat = new THREE.MeshStandardMaterial({color:0x8d99a5, metalness:.6, roughness:.4});
+    parts.rod = new THREE.Mesh(new THREE.BoxGeometry(1, Lb, .8), rodMat); scene.add(parts.rod);
+    parts.bigEnd = new THREE.Mesh(new THREE.TorusGeometry(1.0, .35, 10, 24), rodMat); scene.add(parts.bigEnd);
+    // Vilebrequin
+    const crank = new THREE.Group();
+    const shaft = cyl(.9, .9, 13, steel); shaft.rotation.x = Math.PI/2; crank.add(shaft);
+    [-1.25, 1.25].forEach(z => {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.6, r + 1.6, .7), darkSteel); arm.position.set(0, r/2, z); crank.add(arm);
+      const cw = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 3.6, .7, 32, 1, false, Math.PI/2, Math.PI), darkSteel); cw.rotation.x = Math.PI/2; cw.position.z = z; crank.add(cw);
+    });
+    const cpin = cyl(.65, .65, 3.2, steel); cpin.rotation.x = Math.PI/2; cpin.position.y = r; crank.add(cpin);
+    // Volant d'inertie
+    const fly = cyl(6.5, 6.5, .9, new THREE.MeshStandardMaterial({color:0x6b7784, metalness:.55, roughness:.4}), 64); fly.rotation.x = Math.PI/2; fly.position.z = -5.2; crank.add(fly);
+    const mark = new THREE.Mesh(new THREE.BoxGeometry(.8, 5, .3), new THREE.MeshStandardMaterial({color:0xd0542a})); mark.position.set(0, 3.2, -4.65); crank.add(mark);
+    scene.add(crank); parts.crank = crank;
+    // Sol
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.MeshStandardMaterial({color:0x8899aa, transparent:true, opacity:.12, depthWrite:false}));
+    floor.rotation.x = -Math.PI/2; floor.position.y = -7.2; scene.add(floor);
+    setBg();
+  }
+  function setBg(){ if (scene) scene.background = new THREE.Color(css('--stage')); }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { setBg(); lastPh = -1; });
+  new MutationObserver(() => { setBg(); lastPh = -1; }).observe(document.documentElement, {attributes:true, attributeFilter:['data-theme']});
+
+  function tempColor(T){
+    // 300 K bleu → 750 K violet → 1500 K orange → 2500 K jaune pâle
+    const stops = [[300,[0.33,0.62,0.9]],[750,[0.55,0.4,0.85]],[1400,[0.95,0.42,0.15]],[2500,[1.0,0.86,0.45]]];
+    if (T <= stops[0][0]) return stops[0][1];
+    for (let i = 1; i < stops.length; i++) if (T <= stops[i][0]){
+      const [ta,ca] = stops[i-1], [tb,cb] = stops[i], k = (T-ta)/(tb-ta);
+      return ca.map((c,j) => c + (cb[j]-c)*k);
+    }
+    return stops[stops.length-1][1];
+  }
+  function pose(st){
+    const t = rad(st.a);
+    const px = r*Math.sin(t), py = r*Math.cos(t);
+    const pinY = py + Math.sqrt(Lb*Lb - px*px);
+    parts.crank.rotation.z = -t;
+    parts.piston.position.y = pinY;
+    const dx = 0 - px, dy = pinY - py;
+    parts.rod.position.set(px/2, (py + pinY)/2, 0); parts.rod.rotation.z = -Math.atan2(dx, dy);
+    parts.bigEnd.position.set(px, py, 0);
+    const top = pinY + pistonHalf, h = Math.max(.05, headY - top);
+    parts.gas.scale.y = h; parts.gas.position.y = top + h/2;
+    let col = tempColor(st.T);
+    if (st.ph === 3){ col = [0.5,0.48,0.46]; }
+    else if (st.ph === 2){ const k = (st.a - 360)/180; col = col.map((c,j) => c*(1-.45*k) + [0.5,0.48,0.46][j]*.45*k); }
+    parts.gasMat.color.setRGB(col[0], col[1], col[2]);
+    parts.gasMat.emissive.setRGB(st.T > 1200 ? col[0]*.5 : 0, st.T > 1200 ? col[1]*.3 : 0, 0);
+    parts.gasMat.opacity = st.ph === 3 ? .38 : .5;
+    // Soupapes
+    const li = lift(st.a, 0, .85), le = lift(st.a, 540, .85);
+    parts.vIn.position.y = headY - li; parts.vEx.position.y = headY - le;
+    // Cames : arbre à cames à demi-vitesse, nez vers le bas à la levée max
+    parts.cIn.rotation.z = -Math.PI/2 - rad(st.a - 90)/2;
+    parts.cEx.rotation.z = -Math.PI/2 - rad(st.a - 630)/2;
+    // Étincelle + flamme
+    const sp = st.a > 352 && st.a < 362;
+    parts.spark.visible = sp;
+    const fx = st.a >= 358 && st.a < 430 ? (st.a - 358)/72 : -1;
+    if (fx >= 0){ const s = .4 + fx*3.2; parts.flame.visible = true; parts.flame.scale.set(s, Math.min(s, .4 + fx*2), s); parts.flame.material.opacity = .85*(1 - fx); parts.light.intensity = 3.5*(1 - fx); }
+    else { parts.flame.visible = false; parts.light.intensity = sp ? 1.2 : 0; }
+  }
+  function resize(){
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = w < 480 ? 50 : 38; camera.updateProjectionMatrix();
+  }
+
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(.1, (now - last)/1000); last = now;
+    if (playing) angle = (angle + 720 * cyclesPerSec * dt) % 720;
+    const st = state(angle);
+    updateUI(st); drawPV(st);
+    if (renderer){ pose(st); controls.update(); renderer.render(scene, camera); }
+    requestAnimationFrame(frame);
+  }
+  if (window.THREE){ build(); resize(); window.addEventListener('resize', resize); }
+  setPlaying(playing);
+  requestAnimationFrame(frame);
+})();
+</script>
+
+</body></html>
